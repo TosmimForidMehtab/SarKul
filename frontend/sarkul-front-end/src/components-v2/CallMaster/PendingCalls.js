@@ -64,9 +64,10 @@ const PendingCalls = () => {
   const [partStatus, setPartStatus] = useState('');
   const [engineerRemark, setEngineerRemark] = useState('');
   const [customerRemark, setCustomerRemark] = useState('');
+  const [confirmCloseOpen, setConfirmCloseOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
-  const { data, loading, error, hasMore, lastElementRef } = useInfiniteScroll('/call/pending', {
+  const { data, loading, error, hasMore, lastElementRef, refresh } = useInfiniteScroll('/call/pending', {
     search: debouncedSearch,
     category: categoryFilter || undefined,
     startDate: fromDate || undefined,
@@ -213,7 +214,7 @@ const PendingCalls = () => {
     }
     setSubmitting(true);
     try {
-      await api.patch(`/call/${selectedCall.callId || selectedCall.callNumber}`, {
+      const res = await api.patch(`/call/${selectedCall.callId || selectedCall.callNumber}`, {
         itemStatus: partStatus,
         partStatus: partStatus,
         action: partStatus,
@@ -221,9 +222,23 @@ const PendingCalls = () => {
         customerRemark: selectedCall.customerRemark || selectedCall.problemDescription || '',
         status: isClosing ? 'completed' : 'pending'
       });
-      toast.success(isClosing ? 'Call completed and closed successfully' : 'Call updated successfully');
+
+      const emailStatus = res.data?.data?.emailStatus;
+      if (isClosing || res.data?.data?.status === 'completed') {
+        if (emailStatus?.sent) {
+          toast.success(`Call closed & confirmation email sent to ${emailStatus.recipient}!`);
+        } else if (emailStatus?.error) {
+          toast.warning(`Call closed, but email could not be sent: ${emailStatus.error}`);
+        } else {
+          toast.success('Call closed! (No valid customer email on record)');
+        }
+      } else {
+        toast.success('Call updated successfully');
+      }
+
+      setConfirmCloseOpen(false);
       setUpdateModalOpen(false);
-      window.location.reload();
+      refresh();
     } catch (err) {
       toast.error(err?.response?.data?.message || 'Failed to update call');
     } finally {
@@ -441,8 +456,35 @@ const PendingCalls = () => {
           <Button variant="contained" color="primary" onClick={() => handleUpdate(false)} disabled={submitting}>
             {submitting ? 'Updating...' : 'Update'}
           </Button>
-          <Button variant="contained" color="secondary" onClick={() => handleUpdate(true)} disabled={submitting}>
+          <Button variant="contained" color="secondary" onClick={() => {
+            if (!partStatus || !engineerRemark) {
+              toast.error('Please fill Part Status and Engineer Remark');
+              return;
+            }
+            setConfirmCloseOpen(true);
+          }} disabled={submitting}>
             {submitting ? 'Closing...' : 'Update & Close Call'}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Confirm Close Dialog */}
+      <Dialog open={confirmCloseOpen} onClose={() => !submitting && setConfirmCloseOpen(false)} maxWidth="xs" fullWidth>
+        <DialogTitle>Confirm Call Closure</DialogTitle>
+        <DialogContent dividers>
+          <Typography variant="body2">
+            Are you sure you want to close call <strong>#{selectedCall?.callId || selectedCall?.callNumber}</strong>?
+          </Typography>
+          <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1 }}>
+            {selectedCall?.customerEmail
+              ? `A closure confirmation email will be sent to ${selectedCall.customerEmail}.`
+              : 'No customer email is attached to this call, so no email will be sent.'}
+          </Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setConfirmCloseOpen(false)} disabled={submitting}>Cancel</Button>
+          <Button variant="contained" color="secondary" onClick={() => handleUpdate(true)} disabled={submitting}>
+            {submitting ? 'Closing...' : 'Yes, Close Call'}
           </Button>
         </DialogActions>
       </Dialog>

@@ -4,6 +4,24 @@ import { ApiResponse } from "../utils/ApiResponse.js";
 import { ApiError } from "../utils/ApiError.js";
 import { generateCallId } from "../utils/idGenerator.js";
 import { parseQueryParams, formatPaginatedResponse } from "../utils/apiFeatures.js";
+import { sendCallClosedNotification } from "../utils/brevoMailer.js";
+
+const releaseAssignedEngineers = async (call) => {
+    if (!Array.isArray(call?.engineersAssigned) || call.engineersAssigned.length === 0) {
+        return;
+    }
+    await Promise.all(
+        call.engineersAssigned.map(async (engineerRef) => {
+            const engineerId = engineerRef?._id || engineerRef;
+            const engineer = await Engineer.findById(engineerId);
+            if (!engineer) return;
+            engineer.assignedTo = (engineer.assignedTo || []).filter(
+                (id) => id !== call.callId
+            );
+            await engineer.save();
+        })
+    );
+};
 
 
 
@@ -145,6 +163,15 @@ export const updateCall = async (req, res) => {
             status,
         } = req.body;
 
+        const existingCall = await Call.findOne({
+            $or: [{ callId }, { callNumber: callId }],
+        });
+        if (!existingCall) {
+            throw new ApiError(404, `Call with id ${callId} not found`);
+        }
+
+        const wasAlreadyCompleted = existingCall.status === "completed";
+
         const updateData = {};
         if (customerRemark !== undefined) updateData.customerRemark = customerRemark;
         if (engineerRemark !== undefined) updateData.engineerRemark = engineerRemark;
@@ -154,23 +181,39 @@ export const updateCall = async (req, res) => {
 
         if (status) {
             updateData.status = status;
-            if (status === "completed") {
+            if (status === "completed" && !existingCall.closedAt) {
                 updateData.closedAt = new Date();
             }
         }
         if (itemStatus === "serviceAndClose" || itemStatus === "cancelAndClose") {
             updateData.status = "completed";
-            updateData.closedAt = new Date();
+            if (!existingCall.closedAt) {
+                updateData.closedAt = new Date();
+            }
         }
 
         const call = await Call.findOneAndUpdate(
             { $or: [{ callId }, { callNumber: callId }] },
             updateData,
             { new: true }
+        ).populate({
+            path: "engineersAssigned",
+            select: "employeeName employeeCode employeeContact",
+        });
+
+        let emailStatus = null;
+        if (!wasAlreadyCompleted && call.status === "completed") {
+            await releaseAssignedEngineers(call);
+            emailStatus = await sendCallClosedNotification(call);
+        }
+
+        return res.status(200).json(
+            new ApiResponse(
+                200,
+                { ...call.toObject(), emailStatus },
+                "Call updated successfully"
+            )
         );
-        return res
-            .status(200)
-            .json(new ApiResponse(200, call, "Call updated successfully"));
     } catch (error) {
         return res
             .status(error.statusCode || 500)
@@ -333,7 +376,10 @@ export const assignCallToEngineer = async (req, res) => {
 export const closeCall = async (req, res) => {
     try {
         const { callId } = req.params;
-        const call = await Call.findOne({ callId });
+        const call = await Call.findOne({ callId }).populate({
+            path: "engineersAssigned",
+            select: "employeeName employeeCode employeeContact",
+        });
         if (!call) {
             throw new ApiError(404, `Call with id ${callId} not found`);
         }
@@ -351,15 +397,18 @@ export const closeCall = async (req, res) => {
         if (!call.action) {
             call.action = call.itemStatus || "Closed";
         }
-        call.engineersAssigned.forEach(async (engineerId) => {
-            const engineer = await Engineer.findById(engineerId);
-            engineer.assignedTo = [];
-            await engineer.save();
-        });
         await call.save();
-        return res
-            .status(200)
-            .json(new ApiResponse(200, null, "Call closed successfully"));
+        await releaseAssignedEngineers(call);
+
+        const emailStatus = await sendCallClosedNotification(call);
+
+        return res.status(200).json(
+            new ApiResponse(
+                200,
+                { callId: call.callId, status: call.status, emailStatus },
+                "Call closed successfully"
+            )
+        );
     } catch (error) {
         return res
             .status(error.statusCode || 500)

@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { 
   Box, Card, CardContent, Typography, TextField, 
-  Button, Stack, Autocomplete, MenuItem, Grid, Divider
+  Button, Stack, Autocomplete, MenuItem, Grid, Divider,
+  Dialog, DialogTitle, DialogContent, DialogActions
 } from '@mui/material';
 import { toast } from 'react-toastify';
 import PageHeader from '../shared/PageHeader';
@@ -14,6 +15,7 @@ const CallUpdate = () => {
   const [partStatus, setPartStatus] = useState('');
   const [engineerRemark, setEngineerRemark] = useState('');
   const [customerRemark, setCustomerRemark] = useState('');
+  const [confirmCloseOpen, setConfirmCloseOpen] = useState(false);
   const [loading, setLoading] = useState(false);
 
   const location = useLocation();
@@ -65,20 +67,34 @@ const CallUpdate = () => {
     setLoading(true);
     try {
       const callNumber = selectedCall.callId || selectedCall.callNumber;
-      await api.patch(`/call/${callNumber}`, { 
+      const patchRes = await api.patch(`/call/${callNumber}`, { 
         partStatus: partStatus,
         action: partStatus,
         engineerRemark: engineerRemark,
         customerRemark: customerRemark
       });
 
-      if (isClosing) {
-        await api.post(`/call/close/${callNumber}`);
-        toast.success('Call Updated and Closed successfully!');
+      let emailStatus = patchRes.data?.data?.emailStatus;
+      const alreadyClosedByPatch = patchRes.data?.data?.status === 'completed';
+
+      if (isClosing && !alreadyClosedByPatch) {
+        const closeRes = await api.post(`/call/close/${callNumber}`);
+        emailStatus = closeRes.data?.data?.emailStatus;
+      }
+
+      if (isClosing || alreadyClosedByPatch) {
+        if (emailStatus?.sent) {
+          toast.success(`Call closed & confirmation email sent to ${emailStatus.recipient}!`);
+        } else if (emailStatus?.error) {
+          toast.warning(`Call closed, but email could not be sent: ${emailStatus.error}`);
+        } else {
+          toast.success('Call closed! (No valid customer email on record)');
+        }
       } else {
         toast.success('Call updated successfully!');
       }
 
+      setConfirmCloseOpen(false);
       setSelectedCall(null);
       setPartStatus('');
       setEngineerRemark('');
@@ -174,7 +190,7 @@ const CallUpdate = () => {
                       <Button 
                         variant="contained" 
                         color="secondary" 
-                        onClick={() => handleUpdate(true)} 
+                        onClick={() => setConfirmCloseOpen(true)} 
                         disabled={loading || !partStatus || !engineerRemark}
                         fullWidth
                       >
@@ -188,6 +204,26 @@ const CallUpdate = () => {
           )}
         </CardContent>
       </Card>
+
+      <Dialog open={confirmCloseOpen} onClose={() => !loading && setConfirmCloseOpen(false)} maxWidth="xs" fullWidth>
+        <DialogTitle>Confirm Call Closure</DialogTitle>
+        <DialogContent dividers>
+          <Typography variant="body2">
+            Are you sure you want to close call <strong>#{selectedCall?.callId || selectedCall?.callNumber}</strong>?
+          </Typography>
+          <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1 }}>
+            {selectedCall?.customerEmail
+              ? `A closure confirmation email will be sent to ${selectedCall.customerEmail}.`
+              : 'No customer email is attached to this call, so no email will be sent.'}
+          </Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setConfirmCloseOpen(false)} disabled={loading}>Cancel</Button>
+          <Button variant="contained" color="secondary" onClick={() => handleUpdate(true)} disabled={loading}>
+            {loading ? 'Closing...' : 'Yes, Close Call'}
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Box>
   );
 };

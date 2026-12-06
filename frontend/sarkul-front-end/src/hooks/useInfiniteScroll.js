@@ -76,5 +76,11 @@ export const useInfiniteScroll = (endpoint, queryParams = {}) => {
     if (node) observer.current.observe(node);
   }, [loading, hasMore, loadMoreData]);
 
-  return { data, loading, error, hasMore, lastElementRef };
+  const refresh = useCallback(() => {
+    setPage(1);
+    setHasMore(true);
+    loadMoreData(1, true);
+  }, [loadMoreData]);
+
+  return { data, loading, error, hasMore, lastElementRef, refresh };
 };

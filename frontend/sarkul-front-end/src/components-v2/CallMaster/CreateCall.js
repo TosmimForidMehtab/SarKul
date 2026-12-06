@@ -118,7 +118,7 @@ const CreateCall = () => {
                 <TextField fullWidth label="Contact Number" type="number" name="contactNumber" value={formData.contactNumber} onChange={handleChange} required size="small" />
               </Grid>
               <Grid item xs={12} md={4}>
-                <TextField fullWidth label="Email ID" type="email" name="customerEmail" value={formData.customerEmail} onChange={handleChange} size="small" />
+                <TextField fullWidth label="Email ID" type="email" name="customerEmail" value={formData.customerEmail} onChange={handleChange} helperText="Closure confirmation email will be sent here" size="small" />
               </Grid>
               <Grid item xs={12} md={4}>
                 <TextField fullWidth label="Address" name="customerAddress" value={formData.customerAddress} onChange={handleChange} required size="small" />
