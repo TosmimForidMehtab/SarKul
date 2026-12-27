@@ -42,7 +42,8 @@ const menuItems = [
     text: 'Man Power', icon: <PeopleIcon />, path: '/v2/man-power',
     subItems: [
       { text: 'All Employees', path: '/v2/man-power/all' },
-      { text: 'Manpower Entry', path: '/v2/man-power/entry' }
+      { text: 'Manpower Entry', path: '/v2/man-power/entry' },
+      { text: 'Employee Info & Update', path: '/v2/man-power/info' }
     ]
   },
   { 

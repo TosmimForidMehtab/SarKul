@@ -11,7 +11,8 @@ import {
   TextField,
   MenuItem,
   Stack,
-  CircularProgress
+  CircularProgress,
+  Alert
 } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
 import AddIcon from '@mui/icons-material/Add';
@@ -55,7 +56,7 @@ const AllEmployee = () => {
     return params;
   }, [debouncedSearch, statusFilter, designationFilter, sortParam, fromDate, toDate]);
 
-  const { data: employees, loading, error, hasMore, lastElementRef } = useInfiniteScroll(
+  const { data: employees, loading, error, hasMore, lastElementRef, refresh } = useInfiniteScroll(
     '/engineer',
     queryParams
   );
@@ -266,6 +267,21 @@ const AllEmployee = () => {
         </CardContent>
       </Card>
 
+      {/* Error State */}
+      {error && (
+        <Alert
+          severity="error"
+          sx={{ mb: 3 }}
+          action={
+            <Button color="inherit" size="small" onClick={refresh}>
+              Retry
+            </Button>
+          }
+        >
+          {error}
+        </Alert>
+      )}
+
       {/* List */}
       <Grid container spacing={3}>
         {employees.map((emp, index) => {
@@ -332,7 +348,7 @@ const AllEmployee = () => {
                     startIcon={<VisibilityIcon />}
                     onClick={() => navigate(`/v2/man-power/info?code=${emp.employeeCode}`)}
                   >
-                    View Details
+                    View & Update
                   </Button>
                 </Box>
               </Card>
@@ -348,12 +364,14 @@ const AllEmployee = () => {
         </Box>
       )}
       
-      {!loading && employees.length === 0 && (
+      {!loading && !error && employees.length === 0 && (
         <EmptyState
-          message="No employees found"
-          subMessage="Try adjusting your filters or date range."
-          actionLabel="Add New Employee"
-          onAction={() => navigate('/v2/man-power/entry')}
+          title="No employees found"
+          description="Try adjusting your filters or date range, or add a new employee."
+          actionButton={{
+            label: 'Add New Employee',
+            onClick: () => navigate('/v2/man-power/entry')
+          }}
         />
       )}
 
