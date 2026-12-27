@@ -1,12 +1,14 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { 
   Box, Card, CardContent, Typography, TextField, 
   Grid, Autocomplete, CircularProgress, Stack, Divider, Chip,
-  Button, Dialog, DialogTitle, DialogContent, DialogActions
+  Button, Dialog, DialogTitle, DialogContent, DialogActions, Alert
 } from '@mui/material';
+import { useLocation } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import PageHeader from '../shared/PageHeader';
 import StatusBadge from '../shared/StatusBadge';
+import EmptyState from '../shared/EmptyState';
 import api from '../../services/api';
 import { formatDateTime } from '../../utils/formatDate';
 
@@ -26,16 +28,47 @@ const formatActionText = (val) => {
 };
 
 const CallDetails = () => {
+  const location = useLocation();
   const [callOptions, setCallOptions] = useState([]);
   const [selectedCall, setSelectedCall] = useState(null);
   const [callDetails, setCallDetails] = useState(null);
   const [callsLoading, setCallsLoading] = useState(false);
   const [detailsLoading, setDetailsLoading] = useState(false);
+  const [detailsError, setDetailsError] = useState(null);
 
   const [engineers, setEngineers] = useState([]);
   const [assignModalOpen, setAssignModalOpen] = useState(false);
   const [selectedEngineer, setSelectedEngineer] = useState(null);
   const [assignSubmitting, setAssignSubmitting] = useState(false);
+
+  const fetchCallDetails = useCallback(async (callId) => {
+    if (!callId) return;
+    setDetailsLoading(true);
+    setDetailsError(null);
+    try {
+      const res = await api.get(`/call/${encodeURIComponent(callId)}`);
+      const details = res.data?.data || res.data;
+      setCallDetails(details);
+      if (details?.callId) {
+        setSelectedCall({ callId: details.callId, customerName: details.customerName });
+      }
+    } catch (err) {
+      const msg = err?.response?.data?.message || 'Failed to fetch call details';
+      setDetailsError(msg);
+      setCallDetails(null);
+      toast.error(msg);
+    } finally {
+      setDetailsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const queryParams = new URLSearchParams(location.search);
+    const urlCallId = queryParams.get('id') || queryParams.get('callId');
+    if (urlCallId) {
+      fetchCallDetails(urlCallId);
+    }
+  }, [location.search, fetchCallDetails]);
 
   useEffect(() => {
     const fetchEngineers = async () => {
@@ -67,20 +100,9 @@ const CallDetails = () => {
     }
   };
 
-  const fetchCallDetails = async (callId) => {
-    setDetailsLoading(true);
-    try {
-      const res = await api.get(`/call/${callId}`);
-      setCallDetails(res.data.data || res.data);
-    } catch (err) {
-      toast.error(err?.response?.data?.message || 'Failed to fetch call details');
-    } finally {
-      setDetailsLoading(false);
-    }
-  };
-
   const handleCallSelect = (newValue) => {
     setSelectedCall(newValue);
+    setDetailsError(null);
     if (newValue) {
       fetchCallDetails(newValue.callId);
     } else {
@@ -144,6 +166,29 @@ const CallDetails = () => {
       </Card>
 
       {detailsLoading && <Box display="flex" justifyContent="center" mt={5}><CircularProgress /></Box>}
+
+      {!detailsLoading && detailsError && (
+        <Alert
+          severity="error"
+          sx={{ mb: 3 }}
+          action={
+            selectedCall?.callId && (
+              <Button color="inherit" size="small" onClick={() => fetchCallDetails(selectedCall.callId)}>
+                Retry
+              </Button>
+            )
+          }
+        >
+          {detailsError}
+        </Alert>
+      )}
+
+      {!detailsLoading && !detailsError && !callDetails && (
+        <EmptyState
+          title="No Call Selected"
+          description="Search for a call number above to inspect its full details and timeline."
+        />
+      )}
 
       {!detailsLoading && callDetails && (
         <Grid container spacing={3}>
