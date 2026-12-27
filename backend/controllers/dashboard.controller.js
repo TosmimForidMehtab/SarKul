@@ -109,7 +109,7 @@ export const getDashboardStats = async (req, res) => {
             Stock.find(expiringAmcQuery)
                 .sort({ amcEndDate: 1 })
                 .limit(10)
-                .select("stockId itemName serialNumber amcEndDate")
+                .select("stockId itemName serialNumber amcStartDate amcEndDate")
                 .lean(),
             Engineer.countDocuments(incrementDueQuery),
             Engineer.find(incrementDueQuery)
@@ -138,11 +138,17 @@ export const getDashboardStats = async (req, res) => {
                 route: "/v2/call-master/pending",
                 routeLabel: "Open Pending Calls",
                 items: unassignedSample.map((c) => ({
+                    id: c.callId,
                     primary: `#${c.callId} — ${c.customerName}`,
                     secondary: `${c.category}${c.itemName ? ` (${c.itemName})` : ""}`,
                     date: c.createdAt,
-                    link: `/v2/call-master/assign?callId=${encodeURIComponent(c.callId)}`,
-                    linkLabel: "Assign",
+                    link: `/v2/call-master/details?id=${encodeURIComponent(c.callId)}`,
+                    linkLabel: "Details",
+                    meta: {
+                        callId: c.callId,
+                        customerName: c.customerName,
+                        category: c.category,
+                    },
                 })),
             });
         }
@@ -157,11 +163,18 @@ export const getDashboardStats = async (req, res) => {
                 route: "/v2/stock/office-repair",
                 routeLabel: "Open Office Repair",
                 items: officeRepairSample.map((s) => ({
+                    id: s.stockId,
                     primary: `${s.itemName} (#${s.stockId})`,
                     secondary: `Serial: ${s.serialNumber || "N/A"} | Model: ${s.modelNumber || "N/A"}`,
                     date: s.updatedAt,
                     link: "/v2/stock/office-repair",
-                    linkLabel: "Manage",
+                    linkLabel: "Open Page",
+                    meta: {
+                        stockId: s.stockId,
+                        itemName: s.itemName,
+                        serialNumber: s.serialNumber,
+                        modelNumber: s.modelNumber,
+                    },
                 })),
             });
         }
@@ -176,10 +189,15 @@ export const getDashboardStats = async (req, res) => {
                 route: "/v2/stock/current",
                 routeLabel: "View Current Stock",
                 items: lowStockCategories.map((cat) => ({
+                    id: cat._id,
                     primary: cat._id || "Unknown",
                     secondary: `${cat.count} unit${cat.count > 1 ? "s" : ""} available`,
                     link: "/v2/stock/entry",
-                    linkLabel: "Add Stock",
+                    linkLabel: "Stock Entry",
+                    meta: {
+                        itemName: cat._id,
+                        count: cat.count,
+                    },
                 })),
             });
         }
@@ -194,10 +212,17 @@ export const getDashboardStats = async (req, res) => {
                 route: "/v2/stock/all",
                 routeLabel: "Inspect All Stock",
                 items: faultyStockSample.map((s) => ({
+                    id: s.stockId,
                     primary: `${s.itemName} (#${s.stockId})`,
                     secondary: `Condition: ${s.condition} | Serial: ${s.serialNumber || "N/A"}`,
                     link: "/v2/stock/all",
-                    linkLabel: "View",
+                    linkLabel: "Open Page",
+                    meta: {
+                        stockId: s.stockId,
+                        itemName: s.itemName,
+                        condition: s.condition,
+                        serialNumber: s.serialNumber,
+                    },
                 })),
             });
         }
@@ -212,11 +237,19 @@ export const getDashboardStats = async (req, res) => {
                 route: "/v2/man-power/all",
                 routeLabel: "View Employees",
                 items: incrementDueSample.map((e) => ({
+                    id: e.employeeCode,
                     primary: `${e.employeeName} (${e.employeeCode})`,
                     secondary: `${e.employeeDesignation || "Engineer"} — Current Salary: ₹${e.salary ?? "N/A"}`,
                     date: e.incrementDueDate,
                     link: `/v2/man-power/info?code=${encodeURIComponent(e.employeeCode)}`,
-                    linkLabel: "Update",
+                    linkLabel: "Full Profile",
+                    meta: {
+                        employeeCode: e.employeeCode,
+                        employeeName: e.employeeName,
+                        employeeDesignation: e.employeeDesignation,
+                        salary: e.salary,
+                        incrementDueDate: e.incrementDueDate,
+                    },
                 })),
             });
         }
@@ -231,11 +264,19 @@ export const getDashboardStats = async (req, res) => {
                 route: "/v2/stock/current",
                 routeLabel: "View Current Stock",
                 items: expiringAmcSample.map((s) => ({
+                    id: s.stockId,
                     primary: `${s.itemName} (#${s.stockId})`,
                     secondary: `Serial: ${s.serialNumber || "N/A"}`,
                     date: s.amcEndDate,
                     link: "/v2/stock/current",
-                    linkLabel: "View",
+                    linkLabel: "Open Page",
+                    meta: {
+                        stockId: s.stockId,
+                        itemName: s.itemName,
+                        serialNumber: s.serialNumber,
+                        amcStartDate: s.amcStartDate,
+                        amcEndDate: s.amcEndDate,
+                    },
                 })),
             });
         }

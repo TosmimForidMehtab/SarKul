@@ -2,8 +2,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import {
   Box, Typography, Grid, Paper, Card, CardContent, Avatar, Table, TableBody,
   TableCell, TableContainer, TableHead, TableRow, Button, Chip, Stack,
-  Dialog, DialogTitle, DialogContent, DialogActions, List, ListItem,
-  ListItemText, Divider, IconButton, Tooltip, Alert
+  IconButton, Tooltip, Alert
 } from '@mui/material';
 import {
   PhoneCallback as CallsIcon,
@@ -25,6 +24,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import StatusBadge from '../shared/StatusBadge';
 import { CardSkeleton, TableSkeleton } from '../shared/LoadingSkeleton';
 import { formatDate } from '../../utils/formatDate';
+import AlertActionDialog from './AlertActionDialog';
 
 const StatCard = ({ title, subtitle, value, icon, color, onClick }) => (
   <Card
@@ -121,6 +121,7 @@ const DashboardHome = () => {
       ]);
 
       const statsPayload = statsRes.data?.data || statsRes.data || {};
+      const nextAlerts = Array.isArray(statsPayload.alerts) ? statsPayload.alerts : [];
       setStats({
         totalCalls: statsPayload.totalCalls ?? 0,
         pendingCalls: statsPayload.pendingCalls ?? 0,
@@ -129,20 +130,29 @@ const DashboardHome = () => {
         activeEngineers: statsPayload.activeEngineers ?? statsPayload.totalEngineers ?? 0,
         totalStocks: statsPayload.totalStocks ?? 0,
         availableStocks: statsPayload.availableStocks ?? statsPayload.totalStocks ?? 0,
-        alerts: Array.isArray(statsPayload.alerts) ? statsPayload.alerts : []
+        alerts: nextAlerts
       });
 
       const callsPayload = callsRes.data?.data?.data || callsRes.data?.data || callsRes.data || [];
       setRecentCalls(Array.isArray(callsPayload) ? callsPayload : []);
+      return nextAlerts;
     } catch (err) {
       const message = err?.response?.data?.message || 'Failed to load dashboard data';
       setError(message);
       toast.error(message);
+      return null;
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
   }, []);
+
+  const handleAlertActionSuccess = useCallback(async (alertId) => {
+    const nextAlerts = await fetchDashboardData(true);
+    if (!nextAlerts) return;
+    const updatedAlert = nextAlerts.find((a) => a.id === alertId) || null;
+    setSelectedAlert(updatedAlert);
+  }, [fetchDashboardData]);
 
   useEffect(() => {
     fetchDashboardData(false);
@@ -409,98 +419,17 @@ const DashboardHome = () => {
         </Grid>
       </Grid>
 
-      {/* Alert Details Dialog */}
-      <Dialog
-        open={Boolean(selectedAlert)}
+      {/* Alert Details & Inline Action Dialog */}
+      <AlertActionDialog
+        alert={selectedAlert}
+        severityMeta={selectedAlert ? getSeverityMeta(selectedAlert.severity) : null}
         onClose={() => setSelectedAlert(null)}
-        maxWidth="sm"
-        fullWidth
-      >
-        {selectedAlert && (
-          <>
-            <DialogTitle sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                {getSeverityMeta(selectedAlert.severity).icon}
-                <Typography variant="h6" fontWeight="bold">
-                  {selectedAlert.title}
-                </Typography>
-              </Box>
-              <Chip
-                label={`${selectedAlert.count} item${selectedAlert.count > 1 ? 's' : ''}`}
-                color={getSeverityMeta(selectedAlert.severity).chipColor}
-                size="small"
-              />
-            </DialogTitle>
-            <DialogContent dividers>
-              <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                {selectedAlert.description}
-              </Typography>
-              {Array.isArray(selectedAlert.items) && selectedAlert.items.length > 0 ? (
-                <List disablePadding>
-                  {selectedAlert.items.map((item, idx) => (
-                    <React.Fragment key={idx}>
-                      {idx > 0 && <Divider />}
-                      <ListItem
-                        sx={{ px: 0 }}
-                        secondaryAction={
-                          item.link && (
-                            <Button
-                              size="small"
-                              variant="outlined"
-                              onClick={() => {
-                                setSelectedAlert(null);
-                                navigate(item.link);
-                              }}
-                            >
-                              {item.linkLabel || 'Open'}
-                            </Button>
-                          )
-                        }
-                      >
-                        <ListItemText
-                          primary={item.primary}
-                          secondary={
-                            <>
-                              {item.secondary}
-                              {item.date ? ` • ${formatDate(item.date)}` : ''}
-                            </>
-                          }
-                          sx={{ pr: 10 }}
-                        />
-                      </ListItem>
-                    </React.Fragment>
-                  ))}
-                </List>
-              ) : (
-                <Typography variant="body2" color="text.secondary">
-                  Open the module page to inspect all items.
-                </Typography>
-              )}
-              {selectedAlert.count > (selectedAlert.items?.length || 0) && (
-                <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1.5 }}>
-                  Showing top {selectedAlert.items.length} of {selectedAlert.count} items.
-                </Typography>
-              )}
-            </DialogContent>
-            <DialogActions>
-              <Button onClick={() => setSelectedAlert(null)}>Close</Button>
-              {selectedAlert.route && (
-                <Button
-                  variant="contained"
-                  endIcon={<ArrowForwardIcon />}
-                  onClick={() => {
-                    const target = selectedAlert.route;
-                    setSelectedAlert(null);
-                    navigate(target);
-                  }}
-                >
-                  {selectedAlert.routeLabel || 'Go to Page'}
-                </Button>
-              )}
-            </DialogActions>
-          </>
-        )}
-      </Dialog>
+        onNavigate={(path) => {
+          setSelectedAlert(null);
+          navigate(path);
+        }}
+        onActionSuccess={handleAlertActionSuccess}
+      />
     </Box>
   );
 };
